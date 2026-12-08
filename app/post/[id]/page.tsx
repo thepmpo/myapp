@@ -10,6 +10,7 @@ import LoginPromptModal from '@/app/components/LoginPromptModal';
 import { LikeIcon } from '@/app/components/icons';
 import type { HomePost } from '@/app/components/home/types';
 import { formatRelativeTime } from '@/app/lib/relativeTime';
+import { reelPostJobId } from '@/app/lib/reels/post-media';
 
 type Comment = {
   id: number;
@@ -507,7 +508,10 @@ export default function PostDetail() {
 
         <h2 className="text-[20px] sm:text-[40px] leading-tight font-bold text-ink mb-4">{post.title}</h2>
 
-        {post.image_url && (
+        {reelPostJobId(post.image_url) ? (
+          <video src={`/api/posts/${post.id}/video`} controls playsInline preload="metadata" aria-label="게시글 영상"
+            className="mb-4 max-h-[75vh] w-full rounded-lg bg-black object-contain" />
+        ) : post.image_url && (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={post.image_url} alt="" className="w-full rounded-lg mb-4 object-cover" />
         )}

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/app/lib/supabase";
+import { reelPostJobId } from "@/app/lib/reels/post-media";
 
 export default function EditCirclePostPage() {
   const params = useParams();
@@ -147,7 +148,7 @@ export default function EditCirclePostPage() {
           className="w-full px-3 py-2.5 rounded-lg border border-border bg-surface text-sm text-ink placeholder:text-ink-soft mb-2 h-[360px] resize-none overflow-y-auto focus:outline-none focus:ring-2 focus:ring-accent/30"
         />
 
-        <div className="flex items-center gap-2 mb-3 text-xs text-ink-soft">
+        {reelPostJobId(post.image_url) ? <p className="mb-3 text-xs text-ink-soft">첨부된 릴스 영상 유지 중</p> : <div className="flex items-center gap-2 mb-3 text-xs text-ink-soft">
           <input
             type="file"
             accept="image/*"
@@ -156,7 +157,7 @@ export default function EditCirclePostPage() {
           />
           {imageFile ? <span>{imageFile.name}</span> : post.image_url && <span>기존 이미지 유지 중</span>}
           {uploading && <span>업로드 중...</span>}
-        </div>
+        </div>}
 
         <div className="flex justify-end">
           <button

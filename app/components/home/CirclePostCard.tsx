@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { HomePost, HomePreviewComment } from "@/app/components/home/types";
 import LoginPromptModal from "@/app/components/LoginPromptModal";
 import { LikeIcon } from "@/app/components/icons";
+import { reelPostJobId } from "@/app/lib/reels/post-media";
 
 type CirclePostCardProps = {
   post: HomePost;
@@ -140,7 +141,11 @@ export default function CirclePostCard({
               )}
             </div>
 
-            {post.image_url && (
+            {reelPostJobId(post.image_url) ? (
+              <Link href={"/post/" + post.id} onClick={handlePostClick}
+                className="grid min-h-16 shrink-0 place-items-center rounded-lg border border-border bg-paper px-4 text-sm font-semibold text-ink"
+                aria-label={post.title + " 영상 보기"}>▶ 영상</Link>
+            ) : post.image_url && (
               <Link
                 href={"/post/" + post.id}
                 onClick={handlePostClick}

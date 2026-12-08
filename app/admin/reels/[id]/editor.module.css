@@ -1,0 +1,47 @@
+.preview {
+  isolation: isolate;
+}
+
+.fadeIn {
+  animation: fade-in 320ms ease-out both;
+}
+
+.slideUp {
+  animation: slide-up 320ms ease-out both;
+}
+
+.zoomIn {
+  animation: zoom-in 700ms ease-out both;
+}
+
+.graphicIntro { animation: graphic-intro 380ms ease-out both; }
+.graphicScan { animation: graphic-scan var(--scene-time) linear both; }
+
+@keyframes graphic-intro {
+  from { transform: translateY(1.875%); }
+  to { transform: translateY(0); }
+}
+
+@keyframes graphic-scan {
+  from { transform: translateX(0); }
+  to { transform: translateX(var(--scan-distance)); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slide-up {
+  from { transform: translateY(1rem); }
+  to { transform: translateY(0); }
+}
+
+@keyframes zoom-in {
+  from { transform: scale(1); }
+  to { transform: scale(1.07); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fadeIn, .slideUp, .zoomIn, .graphicIntro, .graphicScan { animation: none; }
+}

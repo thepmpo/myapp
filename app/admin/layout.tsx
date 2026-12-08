@@ -6,10 +6,12 @@ import { usePathname } from "next/navigation";
 import { supabase } from "@/app/lib/supabase";
 import { AdminChangesProvider } from "./AdminChangesContext";
 import AdminSaveBar from "./AdminSaveBar";
+import { reelRequest } from "@/app/lib/reels/client";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [status, setStatus] = useState<"loading" | "admin" | "denied">("loading");
+  const [canUseReels, setCanUseReels] = useState(false);
 
   useEffect(() => {
     const check = async () => {
@@ -27,6 +29,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         .maybeSingle();
 
       setStatus(profile?.is_admin ? "admin" : "denied");
+      if (profile?.is_admin) void reelRequest("/access").then(() => setCanUseReels(true)).catch(() => {});
     };
 
     check();
@@ -62,6 +65,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           active: pathname.startsWith("/admin/product-categories"),
         },
         { href: "/admin/circle", label: "Circle 글 관리", active: pathname.startsWith("/admin/circle") },
+        ...(canUseReels ? [{ href: "/admin/reels", label: "릴스 만들기", active: pathname.startsWith("/admin/reels") }] : []),
         { href: "/admin/home-content", label: "홈 화면 관리", active: pathname.startsWith("/admin/home-content") },
       ],
     },
