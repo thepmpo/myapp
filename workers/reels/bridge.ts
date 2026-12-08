@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import { createClient } from "@supabase/supabase-js";
-import { REEL_BRIDGE_BUCKET, readTables, writeFunctions, type BridgeRequest, type BridgeReply } from "../../app/lib/reels/bridge";
+import { REEL_BRIDGE_BUCKET, readTables, statusFunction, writeFunctions, type BridgeRequest, type BridgeReply } from "../../app/lib/reels/bridge";
 import { idSchema } from "../../app/lib/reels/schema";
 
 function need(name: string) {
@@ -36,9 +36,10 @@ async function execute(task: BridgeRequest): Promise<BridgeReply> {
   const isRead = task.method === "GET" && readTables.has(task.route);
   const rpc = typeof task.route === "string" && task.route.startsWith("rpc/") ? task.route.slice(4) : "";
   const isWrite = task.method === "POST" && writeFunctions.has(rpc);
-  if (!isRead && !isWrite) return rejected(400);
+  const isStatus = task.method === "POST" && rpc === statusFunction;
+  if (!isRead && !isWrite && !isStatus) return rejected(400);
+  if (!isRead && (!task.body || JSON.parse(task.body).p_owner !== task.owner)) return rejected(400);
   if (isWrite) {
-    if (!task.body || JSON.parse(task.body).p_owner !== task.owner) return rejected(400);
     const bound = await fetch(new URL("/rpc/bind_reel_owner", rest), {
       method: "POST",
       headers: { Authorization: `Bearer ${service}`, "Content-Type": "application/json" },
@@ -51,7 +52,7 @@ async function execute(task: BridgeRequest): Promise<BridgeReply> {
   for (const field of ["accept", "content-type", "prefer"]) if (task.headers[field]) headers.set(field, task.headers[field]);
   const url = new URL(`/${task.route}`, rest);
   url.search = task.search;
-  const result = await fetch(url, { method: task.method, body: isWrite ? task.body : undefined, headers, signal: AbortSignal.timeout(4000) });
+  const result = await fetch(url, { method: task.method, body: isRead ? undefined : task.body, headers, signal: AbortSignal.timeout(4000) });
   const replyHeaders: Record<string, string> = {};
   for (const field of ["content-type", "content-range"]) {
     const value = result.headers.get(field);

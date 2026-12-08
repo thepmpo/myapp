@@ -3,7 +3,7 @@ import type { ReelAttributes } from "./schema";
 export type ReelStatus = "queued" | "processing" | "ready" | "failed";
 export type TemplateRecord = {
   id: string;
-  source_url: string;
+  source_url: string | null;
   status: ReelStatus;
   attributes: ReelAttributes | null;
   error_code: string | null;
@@ -20,6 +20,11 @@ export type RenderRecord = {
   downloadUrl?: string;
 };
 export const REEL_MEDIA_BUCKET = "reel-template-media";
+
+export type ReelStudioStatus = {
+  worker: { analysis: boolean; render: boolean };
+  remaining: { analysis: number; render: number; upload: number };
+};
 
 export function reelReferenceFramePath(owner: string, templateId: string, sceneId: number) {
   return `${owner}/references/${templateId}/${sceneId}.jpg`;

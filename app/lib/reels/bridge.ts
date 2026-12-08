@@ -4,7 +4,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const REEL_BRIDGE_BUCKET = "reel-worker-requests";
 export const readTables = new Set(["reel_templates", "render_jobs"]);
-export const writeFunctions = new Set(["enqueue_reel_analysis", "enqueue_reel_render", "reserve_reel_upload", "claim_reel_publication", "release_reel_publication"]);
+export const writeFunctions = new Set(["enqueue_reel_analysis", "enqueue_reel_upload_analysis", "enqueue_reel_render", "reserve_reel_upload", "claim_reel_publication", "release_reel_publication"]);
+export const statusFunction = "get_reel_studio_status";
 
 export type BridgeRequest = { method: "GET" | "POST"; route: string; search: string; owner: string; headers: Record<string, string>; body: string | null };
 export type BridgeReply = { status: number; body: string; headers: Record<string, string> };

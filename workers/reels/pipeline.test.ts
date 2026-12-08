@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { makeRenderSpec, normalizeReelUrl, reelAttributesSchema, renderRequestSchema } from "../../app/lib/reels/schema";
+import { analyzeRequestSchema, assetRequestSchema, makeRenderSpec, normalizeReelUrl, ownsAsset, ownsSource, reelAttributesSchema, renderRequestSchema } from "../../app/lib/reels/schema";
 import { command, estimateBpm, ffmpeg, prepareReference, probeMedia } from "./media";
 import { renderReel } from "./render";
 import { analyzeFrames } from "./vision";
@@ -30,6 +30,18 @@ test("only accepts and canonicalizes direct Instagram reel URLs", () => {
 test("reports a supported audio tempo and leaves silence unset", () => {
   assert.equal(estimateBpm(Array.from({ length: 400 }, (_, i) => i % 25 === 0 ? 0.4 : 0)), 120);
   assert.equal(estimateBpm(Array.from({ length: 400 }, () => 0)), null);
+});
+
+test("only the owner can use a reserved MP4 path as an analysis source", () => {
+  const sourcePath = `${owner}/inputs/sources/44444444-4444-4444-8444-444444444444.mp4`;
+  assert.equal(analyzeRequestSchema.safeParse({ sourcePath }).success, true);
+  assert.equal(analyzeRequestSchema.safeParse({ sourcePath: ownVideo }).success, false);
+  assert.equal(analyzeRequestSchema.safeParse({ sourcePath, url: "https://www.instagram.com/reel/DgESB3DO98F/" }).success, false);
+  assert.equal(ownsSource(owner, sourcePath), true);
+  assert.equal(ownsSource("33333333-3333-4333-8333-333333333333", sourcePath), false);
+  assert.equal(ownsAsset(owner, sourcePath), false);
+  assert.equal(assetRequestSchema.safeParse({ purpose: "source", contentType: "video/mp4", size: 2000 }).success, true);
+  assert.equal(assetRequestSchema.safeParse({ purpose: "source", contentType: "image/png", size: 2000 }).success, false);
 });
 
 test("segments a reference, calls vision once, and renders an edited MP4 with no extra AI call", { timeout: 120_000 }, async () => {

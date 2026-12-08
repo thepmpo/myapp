@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
 import { supabase } from "@/app/lib/supabase";
-import { readableError, ReelClientError, reelRequest } from "@/app/lib/reels/client";
+import { readableError, ReelClientError, reelRequest, shouldRetryReelRead } from "@/app/lib/reels/client";
+import { QueuedWorkerNotice } from "../studio-status";
 import { reelError } from "@/app/lib/reels/errors";
 import { reelGraphic, visualLabels, REEL_WIDTH, REEL_HEIGHT } from "@/app/lib/reels/graphics";
 import {
@@ -88,7 +89,9 @@ export default function ReelEditor({ id, attributes }: { id: string; attributes:
           setJobs((old) => old.map((entry) => entry.id === data.render.id ? data.render : entry));
         }
       } catch (cause) {
-        if (!ctl.signal.aborted) setJobError(readableError(cause));
+        if (ctl.signal.aborted) return;
+        setJobError(readableError(cause));
+        if (shouldRetryReelRead(cause)) timer = setTimeout(readJob, 5000);
       }
     }
     void readJob();
@@ -312,6 +315,7 @@ export default function ReelEditor({ id, attributes }: { id: string; attributes:
             {job && <p role="status" className="mt-3 text-sm">
               {job.status === "failed" ? reelError(job.error_code) : `영상: ${jobLabels[job.status]}`}
             </p>}
+            {job?.status === "queued" && <QueuedWorkerNotice kind="render" />}
             {job?.status === "ready" && job.downloadUrl && (
               <div className="mt-3 flex flex-wrap gap-3">
                 <a className="text-sm font-semibold text-accent underline" href={job.downloadUrl}>MP4 내려받기</a>

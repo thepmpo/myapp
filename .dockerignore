@@ -1,0 +1,11 @@
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!app/
+!app/lib/
+!app/lib/reels/
+!app/lib/reels/**
+!workers/
+!workers/reels/
+!workers/reels/**

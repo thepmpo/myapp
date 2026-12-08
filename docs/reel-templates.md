@@ -1,41 +1,58 @@
 # The PMPO 릴스 자료 MVP
 
-관리자 메뉴의 `/admin/reels`에서 공개 인스타그램 릴스를 등록하고, `/admin/reels/[id]`에서 내 문구·색·사진·영상으로 바꿔요. 완성한 영상에 제목과 본문을 붙여 Circle 게시글로 올릴 수 있어요.
+관리자 메뉴의 `/admin/reels`에서 공개 인스타그램 릴스 주소나 MP4 원본을 등록하고, `/admin/reels/[id]`에서 내 문구·색·사진·영상으로 바꿔요. 완성한 영상에 제목과 본문을 붙여 Circle 게시글로 올릴 수 있어요.
 
-## 실행 순서
+## 1. Supabase에 SQL 넣기
 
-1. Supabase 테스트 프로젝트에서 먼저 [0053_reel_templates.sql](../supabase/migrations/0053_reel_templates.sql)을 실행해요. 기존 회원·게시글·댓글 테이블은 수정하지 않아요. 이 저장소의 예전 일회성 SQL까지 운영에 일괄 적용하지 마세요.
-2. 웹 앱은 기존처럼 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`를 쓰고, 아래 별도 프로그램은 같은 Supabase 프로젝트를 사용해요.
-3. 별도 프로그램을 실행할 Linux 호스트에 Node.js 22.13 이상, FFmpeg/ffprobe, 최신 yt-dlp, 한국어 글꼴을 준비해요. FFmpeg는 `libx264`, `drawtext`, `gradients`가 있는 빌드를 사용해요. 기본 글꼴은 Debian/Ubuntu `fonts-noto-cjk` 경로를 사용합니다.
-4. 아래 명령을 **서로 다른 터미널**에서 실행해요.
+- 릴스를 처음 설치한다면 Supabase에서 **SQL Editor → New query**를 열어요. [통합 SQL](../supabase/reel-studio-setup.sql) 전체를 복사해 붙여넣은 뒤 **Run**을 눌러요.
+- `0053`과 `0054`를 이미 실행한 곳이라면 [0055 SQL](../supabase/migrations/0055_reel_worker_status_and_upload.sql)만 같은 방법으로 실행해요. `0053`까지만 실행했다면 [0054 SQL](../supabase/migrations/0054_reel_publication.sql), 그다음 `0055` 순서예요.
 
-   ```sh
-   npm ci --include=dev
-   npm run dev
-   ```
+> **SQL**은 Supabase에 자료를 저장할 곳과 처리 규칙을 만드는 명령이에요. 통합 파일은 `0053`~`0055`를 한 번에 실행할 수 있게 순서대로 담았어요.
 
-   ```sh
-   npm run reels:worker
-   ```
+## 2. 별도 처리 프로그램 배포하기
 
-> **처리 프로그램(워커)**은 웹에서 받은 요청을 확인해서, 동영상을 받거나 새 MP4를 만드는 별도 프로그램이에요. Vercel의 웹 요청 안에서 동영상을 받거나 FFmpeg를 실행하지 않습니다. 운영에서는 웹 앱과 처리 프로그램을 각각 실행해야 해요.
+> **처리 프로그램(워커)**은 웹에서 받은 요청을 확인하고, 동영상을 분석하거나 새 MP4를 만들어요. 웹 앱은 Vercel에 두고, 워커는 Render처럼 프로그램을 계속 켜둘 수 있는 곳에서 실행해요.
 
-| 설정 | 어디에 필요한가요? |
+1. Render에서 **New → Blueprint**로 저장소를 연결해요. [render.yaml](../render.yaml)이 `thepmpo-reels-worker`를 만들어요. 영상 처리에 필요한 메모리를 감안해 유료 Standard 요금제로 설정했어요.
+2. Render에서 아래 표의 워커 설정 세 개를 입력해요. Supabase 주소와 서버 비밀키는 웹 앱이 릴스 작업을 등록하는 곳과 같은 프로젝트의 값을 써요.
+3. `render.yaml`은 [Dockerfile](../Dockerfile)로 Node 22, FFmpeg, yt-dlp, Noto 한글 글꼴을 설치하고 `npm run reels:worker`를 실행해요. 다른 Docker 호스팅에서도 같은 파일을 사용할 수 있어요.
+
+| 어디에 넣나요? | 넣을 값 |
 | --- | --- |
-| `OPENAI_API_KEY` | OpenAI로 분석할 때 별도 처리 프로그램에 넣어요. |
-| `REEL_OPENAI_MODEL` | 이미지와 정해진 JSON 응답 형식을 지원하는 모델. 기본값은 `gpt-4.1-mini`예요. |
+| Render 워커 | `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `OPENAI_API_KEY` |
+| Vercel 웹 앱 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `REEL_OWNER_USER_ID` |
+
+`REEL_OWNER_USER_ID`에는 기존 운영자 한 명의 Supabase 사용자 ID를 넣어요. `OPENAI_API_KEY`와 `SUPABASE_SERVICE_ROLE_KEY`는 위 서비스의 비공개 설정에 입력해요.
+
+> **환경변수**는 배포 서비스 화면에 입력하는 설정 값이에요. 키는 저장소에 올리지 않아요.
+
+Docker로 직접 확인할 때는 워커 설정을 로컬 `.env.worker`에 넣고 실행해요.
+
+```sh
+docker build -t thepmpo-reels-worker .
+docker run --rm --env-file .env.worker thepmpo-reels-worker
+```
+
+| 선택 설정 | 어떤 때 쓰나요? |
+| --- | --- |
+| `REEL_OPENAI_MODEL` | 기본 모델 `gpt-4.1-mini` 대신 이미지 입력과 정해진 JSON 응답을 지원하는 모델을 지정해요. |
 | `REEL_LLAMA_URL` | OpenAI 대신 자체 분석 서버를 쓸 때 설정해요. 이미지 입력과 정해진 JSON 형식을 지원하는 llama.cpp 서버를 처리 프로그램과 같은 비공개 네트워크에 띄우고 서버 주소를 넣어요. |
 | `REEL_LLAMA_MODEL` | 자체 분석 서버에서 사용할 모델 이름이에요. 기본값은 서버에 붙인 이름 `reel-vision`이에요. |
 | `REEL_FFMPEG`, `REEL_FFPROBE`, `REEL_YTDLP` | 도구가 기본 명령으로 실행되지 않으면 실행 파일 경로를 지정해요. |
 | `REEL_FONT_PATH` | 기본 글꼴 경로가 다를 때 한국어 글꼴 파일을 지정해요. `REEL_FONT_SANS_BOLD`처럼 모양·굵기별로도 지정할 수 있어요. |
 | `REEL_CLOUD_WORKER` | 운영의 릴스 데이터 전용 Supabase와 웹 앱이 서로 다른 네트워크에 있을 때, 서버에 `1`을 설정해요. 웹 앱은 먼저 기존 사이트 계정을 확인하고, 비공개 `reel-worker-requests` 버킷을 통해 클라우드에 조회·등록을 요청해요. |
-| `REEL_OWNER_USER_ID` | 릴스 작업을 할 기존 관리자 한 명의 사용자 ID예요. 운영 앱과 클라우드 연결 프로그램에 같은 값을 서버 설정으로 넣어요. |
 
 `npm run reels:worker -- --once`는 각 종류의 대기 작업을 최대 하나씩 처리하고 끝나요. `--analysis-only`는 장면 분석을, `--render-only`는 MP4 만들기를 담당해요. 분석 시간이 길어져도 MP4를 따로 만들 수 있게 클라우드 테스트에서는 두 프로그램을 따로 실행해요. 작업 종류별로 처리 프로그램을 여러 개 실행해도 같은 작업을 동시에 가져가지 않아요. 프로그램은 작업마다 임시 폴더를 만들고 종료 시 정리합니다.
 
 클라우드 테스트에서는 Qwen3-VL-2B-Instruct와 이미지 입력용 모델 파일을 llama.cpp에서 함께 실행해요. 처리 프로그램이 장면 사진을 같은 클라우드의 모델 서버로 보내므로 별도의 OpenAI 키가 필요 없어요.
 
-클라우드 연결을 사용하는 운영 환경은 릴스 테이블만 별도 데이터베이스에 둬요. 웹 앱에서 로그인 확인에 쓰는 Supabase 값은 유지합니다. `workers/reels/bridge.ts`를 클라우드에서 분석용·영상 제작용 처리 프로그램과 함께 실행해요. 연결 프로그램의 `REEL_BRIDGE_REST_ORIGIN`은 전용 PostgREST 주소, `REEL_BRIDGE_JWT_SECRET`은 그 PostgREST 설정의 JWT 서명키예요. 파일용 `REEL_STORAGE_URL`과 `REEL_STORAGE_SERVICE_KEY`는 `reel-template-media`와 `reel-worker-requests`를 만든 Supabase의 값을 써요. 요청·응답 파일은 임시 통신에 사용하며 비공개입니다. 클라우드 서버가 멈추면 새 분석과 영상 제작이 대기합니다. 데이터베이스 백업은 클라우드 처리 서버 운영과 함께 관리해요.
+기존 웹 앱에 `REEL_CLOUD_WORKER=1`이 설정되어 있으면, `0055`는 **릴스 전용 데이터베이스**에 적용하고 중계 프로그램(`workers/reels/bridge.ts`)도 함께 업데이트해요. 새 호스팅에서 워커를 실행하려면 기존 릴스 데이터베이스에 연결돼야 해요. 워커의 `NEXT_PUBLIC_SUPABASE_URL`과 `SUPABASE_SERVICE_ROLE_KEY`는 그 데이터베이스의 API에 쓰고, `REEL_STORAGE_URL`과 `REEL_STORAGE_SERVICE_KEY`는 파일을 저장하는 Supabase에 써요. 중계 프로그램의 `REEL_BRIDGE_REST_ORIGIN`, `REEL_BRIDGE_JWT_SECRET`, `REEL_OWNER_USER_ID`와 파일 저장소 설정도 필요해요. 기본 Render 설정은 웹 앱과 워커가 Supabase 하나를 함께 쓰는 구성으로, 기존 비공개 중계 프로그램을 대체하려면 별도의 연결 설정이 필요해요.
+
+## 3. 관리자 화면에서 확인하기
+
+1. 운영자 계정으로 `/admin/reels`를 열어요. 처리 서버가 15초마다 상태를 보내고, 마지막 응답 후 1분이 지나면 화면에 **응답 없음**이 표시돼요. 연결된 작업은 서버가 돌아오면 자동으로 처리해요.
+2. 인스타그램 주소를 붙여넣어 **장면 정리하기**를 눌러요. 영상을 받지 못했다면 같은 화면에서 **MP4 원본 파일 올리기**를 사용해요. 일반 장면 편집·영상 만들기·게시 기능을 그대로 쓸 수 있어요.
+3. 화면의 남은 횟수는 현재부터 거슬러 올라간 24시간 기준이에요. MP4 원본을 올리면 파일 올리기 한도와 장면 분석 한도를 각각 써요. 원본 파일은 비공개로 저장해요.
 
 ## 요청 주소와 응답
 
@@ -45,11 +62,12 @@
 
 | 메서드와 주소 | 요청 / 응답 |
 | --- | --- |
-| `POST /api/templates/analyze` | `{ "url": "https://www.instagram.com/reel/…/" }` → `{ template }`. 같은 계정의 같은 릴스는 주소 뒤에 공유 정보가 붙어도 동일한 ID를 받아요. |
+| `POST /api/templates/analyze` | `{ "url": "https://www.instagram.com/reel/…/" }` 또는 원본 MP4를 올린 후 `{ "sourcePath": "…" }` → `{ template }`. 같은 계정에서 같은 릴스 주소나 원본 경로를 보내면 같은 ID를 받아요. |
+| `GET /api/templates/status` | `{ worker: { analysis, render }, remaining: { analysis, render, upload } }`. 분석·영상 처리 서버 연결과 남은 횟수예요. |
 | `GET /api/templates` | 내 최근 자료 목록 `{ templates }`. |
 | `GET /api/templates/[id]` | `{ template }`. `ready`이면 `attributes`에 `meta`, `style`, `scenes`가 들어 있어요. |
 | `GET /api/templates/[id]/reference/[sceneId]` | 비교용 원본 스틸이 저장된 장면의 비공개 미리보기 주소 `{ url }`. |
-| `POST /api/templates/assets` | `{ "contentType": "image/png", "size": 1234 }` → `{ asset: { path, token } }`. 그 정보로 Supabase의 `reel-template-media`에 브라우저에서 바로 업로드해요. |
+| `POST /api/templates/assets` | 장면 파일은 `{ "contentType": "image/png", "size": 1234 }`, 원본 영상은 `{ "contentType": "video/mp4", "size": 1234, "purpose": "source" }` → `{ asset: { path, token } }`. 그 정보로 Supabase의 `reel-template-media`에 브라우저에서 바로 올려요. |
 | `POST /api/templates/[id]/renders` | 새 글자·색·장면 설정 → `{ render }`. 적용할 설정 전체를 작업과 함께 저장해요. 같은 설정으로 다시 요청하면 기존 작업을 받아요. |
 | `GET /api/templates/[id]/renders` | 이 자료의 영상 작업 목록 `{ renders }`. |
 | `GET /api/templates/[id]/renders/[jobId]` | `{ render }`. `ready`이면 10분 동안 유효한 `downloadUrl`이 포함돼요. 만료되면 다시 조회할 수 있어요. |
@@ -88,15 +106,15 @@ MCP 서버 자체는 이 MVP에 포함되지 않아요. 사용자 토큰 검증�
 - `reel_templates`에 원문·상태·속성을 저장해요. `analysis_credits`는 분석을 예약했는지, 모델 요청을 시작했는지, 비용 기록을 남길 수 있는지를 추적합니다. 아직 결제나 실제 차감은 없어요. 결과가 불확실해도 같은 분석을 자동으로 다시 보내지 않습니다.
 - `render_jobs`에 적용할 설정과 작업 상태, 완성 파일 위치를 저장해요. 사진과 결과 파일은 비공개 저장소에 놓아요. 분석 시 장면별 원본 사진 한 장을 운영자 비교용으로 저장해요. 완성 영상에는 새로 구성한 그래픽이나 직접 고른 사진·영상을 넣어요.
 - 새 영상은 FFmpeg로 720×1280, 30프레임/초, 무음 H.264 MP4로 만들어요. 사진이나 영상이 없는 장면에는 카드 모음, 앱 화면, 순서 카드, 막대 그래프 중 하나와 움직이는 표시를 넣어요. 지원하는 전환은 바로 자르거나 부드럽게 나타났다 사라지는 방식이에요.
-- 공개 릴스도 Instagram이 파일을 제공하지 않으면 실패 상태가 표시돼요. 로그인이 필요한 릴스를 받기 위한 쿠키나 브라우저 로그인 정보는 사용하지 않아요.
+- Instagram에서 파일을 가져오지 못하면 실패 화면에서 MP4 업로드로 이동할 수 있어요. 공개 릴스 다운로드에는 로그인 쿠키가 필요하지 않아요.
 - 계정 기준 최초 분석 3건, 새 영상 12건, 파일 올리기 24건을 24시간에 허용해요. 오래된 결과·입력 파일 정리, 결제, 실패 작업을 다시 실행하는 운영 기능은 이후 단계입니다.
 
 ## 확인 명령
 
 ```sh
 npm run reels:test
-npx tsc --noEmit
-npx eslint app/lib/reels app/api/templates app/templates workers/reels
+npx next typegen && npx tsc --noEmit
+npx eslint app/admin/reels app/lib/reels app/api/templates app/templates workers/reels
 npm run build
 ```
 

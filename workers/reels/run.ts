@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createClient } from "@supabase/supabase-js";
-import { idSchema, MAX_ASSET_BYTES, ownsAsset, renderSpecSchema, type ReelAttributes } from "../../app/lib/reels/schema";
+import { idSchema, MAX_ASSET_BYTES, ownsAsset, ownsSource, renderSpecSchema, type ReelAttributes } from "../../app/lib/reels/schema";
 import { REEL_MEDIA_BUCKET, reelReferenceFramePath } from "../../app/lib/reels/types";
 import { downloadReel, prepareReference, ReelWorkError } from "./media";
 import { renderReel } from "./render";
@@ -44,7 +44,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => { stopped = true; wait.abort(); });
 }
 
-type Job = { id: string; owner_id: string; claim_token: string; source_url?: string; input?: unknown };
+type Job = { id: string; owner_id: string; claim_token: string; source_url?: string | null; source_upload_path?: string | null; input?: unknown };
 type State = "analysis" | "render";
 
 async function rpc(name: string, params: Record<string, unknown>) {
@@ -54,8 +54,18 @@ async function rpc(name: string, params: Record<string, unknown>) {
 }
 
 async function analyze(job: Job, dir: string) {
-  if (!vision || !job.source_url) throw new ReelWorkError("model_failed");
-  const file = await downloadReel(job.source_url, dir);
+  if (!vision) throw new ReelWorkError("model_failed");
+  let file: string;
+  if (job.source_upload_path) {
+    if (!ownsSource(job.owner_id, job.source_upload_path)) throw new ReelWorkError("invalid_source_upload");
+    const { data, error } = await storage.download(job.source_upload_path, {}, { signal: AbortSignal.timeout(45_000) });
+    if (error || !data || !data.size || data.size > MAX_ASSET_BYTES) throw new ReelWorkError("invalid_source_upload");
+    file = join(dir, "original.mp4");
+    await writeFile(file, new Uint8Array(await data.arrayBuffer()), { mode: 0o600, flag: "wx" });
+  } else {
+    if (!job.source_url) throw new ReelWorkError("download_failed");
+    file = await downloadReel(job.source_url, dir);
+  }
   const prepared = await prepareReference(file, dir);
   // This database flag is set before the network request. Ambiguous failures
   // never lead to an automatic second provider request for the same template.
@@ -121,8 +131,25 @@ async function processJob(kind: State, job: Job) {
   }
 }
 
-async function run() {
-  const kinds: State[] = renderOnly ? ["render"] : analysisOnly ? ["analysis"] : ["analysis", "render"];
+function startHeartbeat(kinds: State[]) {
+  let inFlight = false;
+  async function ping() {
+    if (inFlight) return;
+    inFlight = true;
+    try {
+      const { error } = await db.rpc("record_reel_worker_ping", { p_kinds: kinds }).abortSignal(AbortSignal.timeout(5000));
+      if (error) console.error(`Reel heartbeat failed (${error.code || "unknown"})`);
+    } catch {
+      console.error("Reel heartbeat could not reach the database");
+    } finally {
+      inFlight = false;
+    }
+  }
+  void ping();
+  return setInterval(() => void ping(), 15_000).unref();
+}
+
+async function run(kinds: State[]) {
   do {
     let claimed = false;
     for (const kind of kinds) {
@@ -143,4 +170,6 @@ async function run() {
     if (!once && !stopped && !claimed) await sleep(3000, undefined, { signal: wait.signal }).catch(() => {});
   } while (!once && !stopped);
 }
-void run();
+const kinds: State[] = renderOnly ? ["render"] : analysisOnly ? ["analysis"] : ["analysis", "render"];
+const heartbeat = once ? undefined : startHeartbeat(kinds);
+void run(kinds).finally(() => clearInterval(heartbeat));

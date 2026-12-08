@@ -29,3 +29,7 @@ export async function reelRequest<T>(path: string, options: { body?: unknown; si
 export function readableError(error: unknown) {
   return error instanceof ReelClientError ? error.message : "연결이 끊겼어요. 다시 시도해 주세요.";
 }
+
+export function shouldRetryReelRead(error: unknown) {
+  return error instanceof TypeError || (error instanceof ReelClientError && error.code === "reel_worker_unavailable");
+}

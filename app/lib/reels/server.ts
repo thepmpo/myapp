@@ -117,6 +117,7 @@ export function checkDb(error: { code?: string; message: string } | null) {
     if (error.message === "template_not_ready") {
       throw new ApiError(409, error.message, reelError(error.message));
     }
+    if (error.message === "invalid_source_upload") throw new ApiError(400, error.message, reelError(error.message));
   }
   if (["PGRST202", "PGRST205", "42P01"].includes(error.code ?? "")) {
     throw new ApiError(503, "migration_required", "영상 기능을 쓰려면 데이터베이스 설정을 먼저 적용해야 해요.");

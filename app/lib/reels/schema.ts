@@ -70,8 +70,13 @@ export const reelAttributesSchema = z.strictObject({
   scene.id === i + 1 && scene.start === (i === 0 ? 0 : scenes[i - 1].end) && scene.end > scene.start
 ) && scenes[scenes.length - 1].end === meta.duration, "Scenes must cover the video in order.");
 
-export const analyzeRequestSchema = z.strictObject({ url: z.string().trim().min(1).max(600) });
 export const idSchema = z.uuid();
+
+const sourcePathSchema = z.string().regex(/^[a-f0-9-]{36}\/inputs\/sources\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.mp4$/);
+export const analyzeRequestSchema = z.union([
+  z.strictObject({ url: z.string().trim().min(1).max(600) }),
+  z.strictObject({ sourcePath: sourcePathSchema }),
+]);
 
 export const assetTypes = {
   "image/jpeg": "jpg",
@@ -83,7 +88,8 @@ export const assetTypes = {
 export const assetRequestSchema = z.strictObject({
   contentType: z.enum(["image/jpeg", "image/png", "image/webp", "video/mp4"]),
   size: z.number().int().min(1).max(MAX_ASSET_BYTES),
-});
+  purpose: z.enum(["scene", "source"]).optional(),
+}).refine(({ purpose, contentType }) => purpose !== "source" || contentType === "video/mp4");
 
 const assetPath = z.string().regex(
   /^[a-f0-9-]{36}\/inputs\/[a-f0-9-]{36}\.(jpg|png|webp|mp4)$/,
@@ -139,6 +145,10 @@ export function normalizeReelUrl(input: string) {
 
 export function ownsAsset(owner: string, path: string) {
   return assetPath.safeParse(path).success && path.startsWith(`${owner}/inputs/`);
+}
+
+export function ownsSource(owner: string, path: string) {
+  return path.startsWith(`${owner}/inputs/sources/`) && sourcePathSchema.safeParse(path).success;
 }
 
 export function makeRenderSpec(attributes: ReelAttributes, request: RenderRequest, owner: string): RenderSpec | null {

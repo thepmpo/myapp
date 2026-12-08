@@ -5,8 +5,9 @@ import { REEL_MEDIA_BUCKET } from "@/app/lib/reels/types";
 
 export async function POST(request: Request) {
   return withReelUser(request, async ({ userId }) => {
-    const { contentType } = await readJson(request, assetRequestSchema);
-    const path = `${userId}/inputs/${randomUUID()}.${assetTypes[contentType]}`;
+    const { contentType, purpose } = await readJson(request, assetRequestSchema);
+    const directory = purpose === "source" ? "inputs/sources" : "inputs";
+    const path = `${userId}/${directory}/${randomUUID()}.${assetTypes[contentType]}`;
     const admin = reelAdmin();
     const { error: reservationError } = await admin.rpc("reserve_reel_upload", { p_owner: userId, p_path: path });
     checkDb(reservationError);
