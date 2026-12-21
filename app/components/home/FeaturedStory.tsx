@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { articlePath } from "@/app/lib/articleSlug";
+import { excerpt } from "@/app/lib/articleText";
 import { CATEGORY_LABELS } from "@/app/lib/insightsCategories";
 import type { HomeArticle, HomePost } from "@/app/components/home/types";
 
@@ -19,11 +21,10 @@ export default function FeaturedStory({ article, post, authorName }: FeaturedSto
     );
   }
 
-  const isArticle = Boolean(article);
-  const href = isArticle ? `/insights/${story.id}` : `/post/${story.id}`;
+  const href = article ? articlePath(article) : `/post/${story.id}`;
   const label = article ? `Insights · ${CATEGORY_LABELS[article.category]}` : "Circle";
   const imageUrl = story.image_url;
-  const description = story.content?.trim();
+  const description = article ? excerpt(article.content, 170) : story.content?.trim();
   const date = article
     ? new Intl.DateTimeFormat("ko-KR", { year: "numeric", month: "long", day: "numeric" }).format(
         new Date(article.created_at)

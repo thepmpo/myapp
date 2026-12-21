@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { articlePath } from "@/app/lib/articleSlug";
+import { excerpt } from "@/app/lib/articleText";
 import { ArticleCategory, CATEGORY_LABELS } from "@/app/lib/insightsCategories";
 import { useCategoryArticles } from "./useCategoryArticles";
 import { LikeIcon } from "@/app/components/icons";
@@ -31,7 +33,7 @@ export default function ArticleListPage({ category }: { category: ArticleCategor
         {articles.map((article) => (
           <Link
             key={article.id}
-            href={`/insights/${article.id}`}
+            href={articlePath(article)}
             className="block py-6 border-b border-border last:border-b-0 border-l-2 border-l-transparent pl-4 -ml-4 transition-colors hover:border-l-accent"
           >
             <span className="inline-block mb-2 text-xs font-bold text-ink-soft">
@@ -42,7 +44,7 @@ export default function ArticleListPage({ category }: { category: ArticleCategor
               <div className="flex-1 min-w-0">
                 <div className="font-bold text-base text-ink">{article.title}</div>
 
-                <p className="mt-1.5 text-sm text-ink-soft line-clamp-2">{article.content}</p>
+                <p className="mt-1.5 text-sm text-ink-soft line-clamp-2">{excerpt(article.content, 150)}</p>
 
                 <div className="mt-2.5 text-sm font-mono text-ink-soft">
                   {nicknames[article.author_id] ?? article.author}

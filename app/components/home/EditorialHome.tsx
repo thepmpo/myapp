@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/app/lib/supabase";
 import { CATEGORY_LABELS } from "@/app/lib/insightsCategories";
-import { buildArticleSlug } from "@/app/lib/articleSlug";
+import { articlePath } from "@/app/lib/articleSlug";
+import { excerpt } from "@/app/lib/articleText";
 import { WorkspaceNavigation } from "@/app/components/home/WorkspaceFrame";
 import type { HomeArticle, HomePost } from "@/app/components/home/types";
 import LoginPromptModal from "@/app/components/LoginPromptModal";
@@ -58,11 +59,6 @@ const FALLBACK_POSTS: EditorialPost[] = [
     { id: -204, title: "팀의 공통 언어를 만드는 작은 습관", content: null, author: "PMPO Circle", user_id: "fallback", is_question: false, image_url: null, created_at: "2026-07-30T08:00:00.000Z", isFallback: true },
     { id: -205, title: "이번 주 가장 인상 깊었던 제품 경험", content: null, author: "PMPO Circle", user_id: "fallback", is_question: false, image_url: null, created_at: "2026-07-29T08:00:00.000Z", isFallback: true },
 ];
-
-const excerpt = (value: string | null, length = 112) => {
-    const cleaned = (value ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
-    return cleaned.length > length ? cleaned.slice(0, length).trimEnd() + "…" : cleaned;
-};
 
 function Artwork({ article, large = false }: { article: EditorialArticle; large?: boolean }) {
     if (article.image_url) {
@@ -219,7 +215,7 @@ export default function EditorialHome() {
         return () => { active = false; };
     }, []);
 
-    const articleHref = (article: EditorialArticle) => article.isFallback ? "/insights/" + article.category : "/insights/" + buildArticleSlug(article.id, article.title);
+    const articleHref = (article: EditorialArticle) => article.isFallback ? "/insights/" + article.category : articlePath(article);
     const postHref = (post: EditorialPost) => post.isFallback ? "/circle" : "/post/" + post.id;
 
     const handlePostClick = (event: React.MouseEvent, post: EditorialPost) => {

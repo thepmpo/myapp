@@ -1,74 +1,60 @@
 import Link from 'next/link';
-import { notFound, permanentRedirect } from 'next/navigation';
+import { cache } from 'react';
+import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { supabase } from '../../lib/supabase';
+import { supabase } from '@/app/lib/supabase';
 import { CATEGORY_LABELS } from '@/app/lib/insightsCategories';
-import { buildArticleSlug, parseArticleId } from '@/app/lib/articleSlug';
+import { articlePath } from '@/app/lib/articleSlug';
+import { analyzeArticleText } from '@/app/lib/articleText';
+import { getPublishedArticle } from '@/app/lib/publishedArticles';
+import { DEFAULT_SOCIAL_IMAGE, EDITORIAL_AUTHOR, organization, SITE_NAME, SITE_URL } from '@/app/lib/siteMetadata';
+import JsonLd from '@/app/components/JsonLd';
 import ArticleBody from '../_components/ArticleBody';
 import BackButton from '../_components/BackButton';
 import ArticleEngagement from '../_components/ArticleEngagement';
 import ArticleViewRecorder from '../_components/ArticleViewRecorder';
-import { buildMetaDescription } from '../_components/metaDescription';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const date = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'long', timeZone: 'Asia/Seoul' });
+const articleText = cache(analyzeArticleText);
 
 export const dynamic = 'force-dynamic';
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}): Promise<Metadata> {
-  const { slug } = await params;
-  const id = parseArticleId(slug);
+type ArticleProps = { params: Promise<{ slug: string }> };
 
-  if (id === null) {
-    return { title: 'The PMPO' };
-  }
-
-  const { data: article } = await supabase.from('articles').select('title, content').eq('id', id).single();
-
-  if (!article) {
-    return { title: 'The PMPO' };
-  }
-
+export async function generateMetadata({ params }: ArticleProps): Promise<Metadata> {
+  const article = await getPublishedArticle((await params).slug);
+  if (!article) notFound();
+  const title = `${article.title} | ${SITE_NAME}`;
+  const { description } = articleText(article.content, article.title);
+  const url = `${SITE_URL}${articlePath(article)}`;
+  const images = [article.image_url || DEFAULT_SOCIAL_IMAGE];
   return {
-    title: `${article.title} | The PMPO`,
-    description: buildMetaDescription(article.content),
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: {
+      title, description, url, images, type: 'article', siteName: SITE_NAME, locale: 'ko_KR',
+      publishedTime: article.created_at, modifiedTime: article.updated_at ?? article.created_at,
+    },
+    twitter: { card: 'summary_large_image', title, description, images },
   };
 }
 
-export default async function ArticleDetail({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug: rawSlug } = await params;
-  // Next.js가 이 동적 세그먼트 값을 percent-encoded 상태 그대로 넘겨줄 때가 있어 직접 디코딩.
-  const slug = decodeURIComponent(rawSlug);
-  const id = parseArticleId(slug);
-
-  if (id === null) notFound();
-
-  const { data: article } = await supabase.from('articles').select('*').eq('id', id).single();
-
+export default async function ArticleDetail({ params }: ArticleProps) {
+  const article = await getPublishedArticle((await params).slug);
   if (!article) notFound();
-
-  const canonicalSlug = buildArticleSlug(id, article.title);
-  if (slug !== canonicalSlug) {
-    // Location 헤더는 non-ASCII(한글)를 그대로 담지 못하므로 percent-encoding 필요.
-    // 브라우저 주소창에는 다시 자동으로 디코딩되어 한글 그대로 표시됨.
-    permanentRedirect(`/insights/${encodeURI(canonicalSlug)}`);
-  }
-
-  let authorNickname = article.author;
+  const { id } = article;
   let authorAvatarUrl: string | null = null;
   let authorBio: string | null = null;
 
   if (UUID_REGEX.test(article.author_id)) {
     const { data: profile } = await supabase
       .from('profiles')
-      .select('nickname, avatar_url, bio')
+      .select('avatar_url, bio')
       .eq('id', article.author_id)
       .maybeSingle();
 
-    authorNickname = profile?.nickname ?? article.author;
     authorAvatarUrl = profile?.avatar_url ?? null;
     authorBio = profile?.bio ?? null;
   }
@@ -104,47 +90,68 @@ export default async function ArticleDetail({ params }: { params: Promise<{ slug
       ? await supabase.from('likes').select('id, user_id, comment_id').in('comment_id', commentIds)
       : { data: [] };
 
-  const categoryLabel = CATEGORY_LABELS[article.category as keyof typeof CATEGORY_LABELS];
-
-  // 검색엔진용 Article 구조화 데이터(schema.org). </script>로 스크립트가 중간에 끊기지
-  // 않도록(제목에 이론상 그 문자열이 들어갈 경우 대비) 이스케이프 처리.
+  const categoryLabel = CATEGORY_LABELS[article.category];
+  const url = `${SITE_URL}${articlePath(article)}`;
+  const { description, lines, faq } = articleText(article.content, article.title);
   const structuredData = {
-    "@context": "https://schema.org",
-    "@type": "Article",
-    headline: article.title,
-    datePublished: article.created_at,
-    dateModified: article.created_at,
-    author: { "@type": "Person", name: authorNickname },
-    ...(article.image_url ? { image: [article.image_url] } : {}),
-    mainEntityOfPage: {
-      "@type": "WebPage",
-      "@id": `https://thepmpo.com/insights/${encodeURI(canonicalSlug)}`,
-    },
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Article', '@id': `${url}#article`, headline: article.title,
+        description, datePublished: article.created_at,
+        dateModified: article.updated_at ?? article.created_at,
+        author: { '@type': 'Person', name: EDITORIAL_AUTHOR }, publisher: organization,
+        image: [article.image_url || DEFAULT_SOCIAL_IMAGE], mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+        inLanguage: 'ko', articleSection: categoryLabel,
+      },
+      {
+        '@type': 'BreadcrumbList', '@id': `${url}#breadcrumb`,
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: SITE_NAME, item: SITE_URL },
+          { '@type': 'ListItem', position: 2, name: categoryLabel, item: `${SITE_URL}/insights/${article.category}` },
+          { '@type': 'ListItem', position: 3, name: article.title, item: url },
+        ],
+      },
+      ...(faq.length ? [{
+        '@type': 'FAQPage', '@id': `${url}#faq`,
+        mainEntity: faq.map(({ question, answer }) => ({
+          '@type': 'Question', name: question, acceptedAnswer: { '@type': 'Answer', text: answer },
+        })),
+      }] : []),
+    ],
   };
 
   return (
-    <div className="max-w-[1280px] mx-auto px-5 sm:px-8 pt-8 pb-24 lg:pb-8">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }}
-      />
+    <article className="max-w-[1280px] mx-auto px-5 sm:px-8 pt-8 pb-24 lg:pb-8">
+      <JsonLd data={structuredData} />
       <ArticleViewRecorder articleId={id} />
 
       <BackButton label={categoryLabel} />
 
       <span className="block mb-3 text-xs font-bold text-ink-soft">{categoryLabel}</span>
 
-      <h1 className="text-[48px] leading-tight font-bold text-ink mb-2">{article.title}</h1>
+      <h1 className="mb-3 text-3xl leading-tight font-bold text-ink sm:text-[48px]">{article.title}</h1>
 
-      <div className="flex justify-end mb-5 text-sm font-mono text-ink-soft">
-        <span>
-          {new Date(article.created_at).toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          })}
-        </span>
+      <div className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-ink-soft">
+        <Link href={`/profile/${article.author_id}`} className="inline-flex items-center gap-2 font-semibold text-ink hover:text-accent">
+          {authorAvatarUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={authorAvatarUrl} alt="" className="size-6 rounded-full object-cover" />
+          )}
+          작성자 {EDITORIAL_AUTHOR}
+        </Link>
+        <span>작성일 <time dateTime={article.created_at}>{date.format(new Date(article.created_at))}</time></span>
+        {article.updated_at && <span>수정일 <time dateTime={article.updated_at}>{date.format(new Date(article.updated_at))}</time></span>}
       </div>
+
+      {lines.length > 0 && (
+        <section aria-labelledby="article-summary" className="mb-6 max-w-[880px] rounded-xl border border-border bg-surface p-5">
+          <h2 id="article-summary" className="mb-2 text-sm font-bold text-ink">핵심 요약</h2>
+          <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed text-ink-soft">
+            {lines.map((line) => <li key={line}>{line}</li>)}
+          </ul>
+        </section>
+      )}
 
       {article.image_url && (
         // eslint-disable-next-line @next/next/no-img-element
@@ -152,26 +159,8 @@ export default async function ArticleDetail({ params }: { params: Promise<{ slug
       )}
 
       <div className="max-w-[880px]">
-        <div className="flex items-start gap-16">
-          <aside className="w-[160px] shrink-0">
-            <div className="flex items-center gap-2">
-              <div className="w-10 h-10 rounded-full bg-border shrink-0 overflow-hidden">
-                {authorAvatarUrl && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={authorAvatarUrl} alt="" className="h-full w-full object-cover" />
-                )}
-              </div>
-              <Link href={`/profile/${article.author_id}`} className="text-sm font-bold text-ink hover:text-accent truncate">
-                {authorNickname}
-              </Link>
-            </div>
-            {authorBio && <p className="mt-2 text-xs leading-relaxed text-ink-soft">{authorBio}</p>}
-          </aside>
-
-          <div className="min-w-0 flex-1">
-            <ArticleBody content={article.content} />
-          </div>
-        </div>
+        <ArticleBody content={article.content} />
+        {authorBio && <p className="mb-5 text-xs leading-relaxed text-ink-soft">{authorBio}</p>}
 
         <ArticleEngagement
           articleId={id}
@@ -182,6 +171,6 @@ export default async function ArticleDetail({ params }: { params: Promise<{ slug
           initialCommentLikes={commentLikes ?? []}
         />
       </div>
-    </div>
+    </article>
   );
 }

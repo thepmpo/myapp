@@ -22,6 +22,8 @@ export type HomeArticle = {
   author_id: string;
   image_url: string | null;
   created_at: string;
+  updated_at?: string | null;
+  slug?: string | null;
   subcategory_id?: number | null;
 };
 

@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Put article metadata in <head> for crawlers that only read the initial HTML.
+  htmlLimitedBots: /.*/,
 };
 
 export default nextConfig;

@@ -7,8 +7,8 @@ import type { HomeArticle } from "@/app/components/home/types";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function useCategoryArticles(category: ArticleCategory) {
-  const [articles, setArticles] = useState<HomeArticle[]>([]);
+export function useCategoryArticles(category: ArticleCategory, initialArticles: HomeArticle[] = []) {
+  const [articles, setArticles] = useState(initialArticles);
   const [nicknames, setNicknames] = useState<Record<string, string>>({});
   const [commentCounts, setCommentCounts] = useState<Record<number, number>>({});
   const [likeCounts, setLikeCounts] = useState<Record<number, number>>({});

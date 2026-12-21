@@ -1,10 +1,11 @@
-import type { Metadata } from "next";
 import TrendLandingPage from "../_components/TrendLandingPage";
+import { websiteMetadata } from "@/app/lib/siteMetadata";
 
-export const metadata: Metadata = {
-  title: "Trends | The PMPO",
-  description: "PM/PO가 꼭 알아야 할 최신 트렌드와 인사이트를 모았어요.",
-};
+export const metadata = websiteMetadata(
+  "AI·프로덕트 트렌드 | The PMPO",
+  "최신 AI와 프로덕트 트렌드를 실제 서비스 사례로 읽습니다. 기술과 시장의 변화가 PM·PO의 업무와 도구 선택에 어떤 영향을 주는지 살펴봅니다.",
+  "/insights/trend",
+);
 
 export default function InsightsTrendPage() {
   return <TrendLandingPage />;

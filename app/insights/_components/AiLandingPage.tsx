@@ -5,33 +5,24 @@ import Link from "next/link";
 import { CATEGORY_LABELS } from "@/app/lib/insightsCategories";
 import { useCategoryArticles } from "./useCategoryArticles";
 import { useSubcategories } from "./useSubcategories";
-import { AI_FALLBACK_ARTICLES } from "./categoryFallbackArticles";
+import type { HomeArticle } from "@/app/components/home/types";
 import CategoryHeroStagger from "./CategoryHeroStagger";
 import CategoryCardRow from "./CategoryCardRow";
 import CategoryArticleList from "./CategoryArticleList";
 
 const TOP_SLOT_COUNT = 6; // 히어로 2 + 카드로우 4
 
-export default function AiLandingPage() {
-  const { articles, nicknames, commentCounts, likeCounts, isAdmin } = useCategoryArticles("ai");
+export default function AiLandingPage({ initialArticles }: { initialArticles: HomeArticle[] }) {
+  const { articles, nicknames, commentCounts, likeCounts, isAdmin } = useCategoryArticles("ai", initialArticles);
   const { subcategories } = useSubcategories("ai");
   const [selectedSubcategory, setSelectedSubcategory] = useState<number | null>(null);
 
   const isFiltering = selectedSubcategory !== null;
-  const filteredArticles = isFiltering
+  const displayArticles = isFiltering
     ? articles.filter((a) => a.subcategory_id === selectedSubcategory)
     : articles;
 
-  // 세부 카테고리로 필터링 중일 땐 결과가 0건이어도 더미 콘텐츠로 채우지 않음
-  // (실제로 글이 있는 것처럼 보이면 안 되니까) — 그 카테고리엔 없다는 안내만 보여줌.
-  const displayArticles = isFiltering ? filteredArticles : articles.length > 0 ? articles : AI_FALLBACK_ARTICLES;
-  const showEmptyFilterMessage = isFiltering && filteredArticles.length === 0;
-
-  // 상단 히어로+카드로우에 이미 노출 중인 글(더미 fallback 포함 가능)은 목록에서 제외.
-  // displayArticles가 fallback일 땐 topIds가 fallback 글 id라 실제 articles와 안 겹쳐서
-  // 아래 계산 결과가 자연히 빈 배열이 되고(실제 글이 없으니 목록도 없음), 별도 분기가 필요 없음.
-  const topIds = new Set(displayArticles.slice(0, TOP_SLOT_COUNT).map((a) => a.id));
-  const restArticles = (isFiltering ? filteredArticles : articles).filter((a) => !topIds.has(a.id));
+  const restArticles = displayArticles.slice(TOP_SLOT_COUNT);
 
   return (
     <>
@@ -76,12 +67,12 @@ export default function AiLandingPage() {
           </div>
         )}
 
-        {showEmptyFilterMessage ? (
-          <p className="py-16 text-center text-sm text-ink-soft">이 세부 카테고리엔 아직 글이 없어요.</p>
+        {displayArticles.length === 0 ? (
+          <p className="py-16 text-center text-sm text-ink-soft">{isFiltering ? "이 세부 카테고리엔 아직 글이 없어요." : "아직 발행된 AI 글이 없어요."}</p>
         ) : (
           <>
             <CategoryHeroStagger articles={displayArticles.slice(0, 2)} />
-            <CategoryCardRow articles={displayArticles.slice(2, 6)} />
+            <CategoryCardRow articles={displayArticles.slice(2, TOP_SLOT_COUNT)} />
           </>
         )}
       </div>
@@ -90,7 +81,7 @@ export default function AiLandingPage() {
           (Circle의 max-w-[1320px] 컨테이너를 grid-cols-[minmax(0,1fr)_1px_360px] gap-x-10(40px)으로
           나눴을 때 본문 칼럼 실제 폭 = 1320 - 360 - 1 - 80 = 879px). 좌측 패딩(px-5 sm:px-8 xl:pl-24)은
           위 상단 컨테이너와 동일하게 둬서 좌측 정렬선은 그대로 맞춤. */}
-      {!showEmptyFilterMessage && (
+      {restArticles.length > 0 && (
         // mx-auto를 안 쓰는 이유: 상단 컨테이너가 이 폭보다 넓게 렌더링될 때(즉 879px 캡에 걸릴 때)
         // mx-auto를 쓰면 남는 공간만큼 가운데 정렬되면서 좌측이 상단 히어로와 안 맞게 밀림 —
         // 좌측 정렬선을 상단과 맞추려면 왼쪽에 붙여야 함(오른쪽에만 여백이 남는 형태).
