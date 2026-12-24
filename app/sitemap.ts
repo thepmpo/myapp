@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { articlePath } from "@/app/lib/articleSlug";
 import { getPublishedArticleIndex } from "@/app/lib/publishedArticles";
-import { SITE_URL } from "@/app/lib/siteMetadata";
+import { SITE_HOME_URL, SITE_URL } from "@/app/lib/siteMetadata";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 // 공개 정책) 전체 아티클을 그대로 포함하면 됨.
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes: MetadataRoute.Sitemap = [
-    { url: SITE_URL, changeFrequency: "daily", priority: 1 },
+    { url: SITE_HOME_URL, changeFrequency: "daily", priority: 1 },
     { url: `${SITE_URL}/circle`, changeFrequency: "hourly", priority: 0.8 },
     { url: `${SITE_URL}/insights/product`, changeFrequency: "daily", priority: 0.7 },
     { url: `${SITE_URL}/insights/trend`, changeFrequency: "daily", priority: 0.7 },

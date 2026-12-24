@@ -7,7 +7,7 @@ import { CATEGORY_LABELS } from '@/app/lib/insightsCategories';
 import { articlePath } from '@/app/lib/articleSlug';
 import { analyzeArticleText } from '@/app/lib/articleText';
 import { getPublishedArticle } from '@/app/lib/publishedArticles';
-import { DEFAULT_SOCIAL_IMAGE, EDITORIAL_AUTHOR, organization, SITE_NAME, SITE_URL } from '@/app/lib/siteMetadata';
+import { DEFAULT_SOCIAL_IMAGE, EDITORIAL_AUTHOR, organization, SITE_HOME_URL, SITE_NAME, SITE_URL } from '@/app/lib/siteMetadata';
 import JsonLd from '@/app/components/JsonLd';
 import ArticleBody from '../_components/ArticleBody';
 import BackButton from '../_components/BackButton';
@@ -107,7 +107,7 @@ export default async function ArticleDetail({ params }: ArticleProps) {
       {
         '@type': 'BreadcrumbList', '@id': `${url}#breadcrumb`,
         itemListElement: [
-          { '@type': 'ListItem', position: 1, name: SITE_NAME, item: SITE_URL },
+          { '@type': 'ListItem', position: 1, name: SITE_NAME, item: SITE_HOME_URL },
           { '@type': 'ListItem', position: 2, name: categoryLabel, item: `${SITE_URL}/insights/${article.category}` },
           { '@type': 'ListItem', position: 3, name: article.title, item: url },
         ],
